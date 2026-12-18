@@ -1,5 +1,5 @@
 
-name: Build APK
+name: Build GHuyChess APK
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -23,24 +23,43 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Download source from Google Drive
+        run: |
+          pip install gdown
+          gdown "https://drive.google.com/uc?id=1PQn2-ef6Wk4JpKCirH-UZLqMm_rIC-ub" -O source.zip
+          unzip -q source.zip -d source
+
+      - name: Locate Gradle project
+        run: |
+          PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Không tìm thấy settings.gradle.kts"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - name: Collect APK
+        run: |
+          mkdir -p dist
+          cp "$PROJECT_DIR"/app/build/outputs/apk/debug/*.apk dist/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: GHuyChess-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/*.apk
           if-no-files-found: error
-          
