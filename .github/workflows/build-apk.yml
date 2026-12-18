@@ -31,6 +31,42 @@ jobs:
 
       - name: Locate Gradle project
         run: |
+        
+      - name: Fix JVM target compatibility
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("source/GHuyChess-Android/app/build.gradle.kts")
+          s = p.read_text()
+
+          if "compileOptions {" not in s:
+              s = re.sub(
+                  r'android\s*\{',
+                  '''android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          ''',
+                  s, count=1
+              )
+
+          if "kotlinOptions {" not in s:
+              s = re.sub(
+                  r'android\s*\{',
+                  '''android {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          ''',
+                  s, count=1
+              )
+
+          p.write_text(s)
+          PY
+          
           PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
           if [ -z "$PROJECT_DIR" ]; then
             echo "Không tìm thấy settings.gradle.kts"
