@@ -31,14 +31,23 @@ jobs:
 
       - name: Locate Gradle project
         run: |
-        
+          PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Không tìm thấy settings.gradle.kts"
+            find source -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Gradle project: $PROJECT_DIR"
+
       - name: Fix JVM target compatibility
         run: |
           python3 - <<'PY'
-          from pathlib import Path
+          import os
           import re
+          from pathlib import Path
 
-          p = Path("source/GHuyChess-Android/app/build.gradle.kts")
+          p = Path(os.environ["PROJECT_DIR"]) / "app/build.gradle.kts"
           s = p.read_text()
 
           if "compileOptions {" not in s:
@@ -63,16 +72,21 @@ jobs:
           ''',
                   s, count=1
               )
+          else:
+              s = re.sub(
+                  r'jvmTarget\s*=\s*".*?"',
+                  'jvmTarget = "17"',
+                  s
+              )
 
           p.write_text(s)
+          print("Đã kiểm tra JVM target:", p)
           PY
-          
-          PROJECT_DIR=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Không tìm thấy settings.gradle.kts"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Inspect Android source files
+        run: |
+          echo "=== ANDROID SOURCE FILES ==="
+          find "$PROJECT_DIR/app/src/main" -type f | sort | head -200
 
       - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
