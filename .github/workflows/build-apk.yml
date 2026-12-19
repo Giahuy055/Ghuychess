@@ -41,12 +41,13 @@ jobs:
       - name: Locate and validate Android project
         run: |
           set -euo pipefail
-          PROJECT_DIR="$(find source -type f -name settings.gradle.kts -printf '%h\\n' | head -n 1)"
-          if [ -z "$PROJECT_DIR" ]; then
+          SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
             echo "::error::Không tìm thấy settings.gradle.kts trong source ZIP"
-            find source -maxdepth 4 -type f | head -150
+            find source -maxdepth 5 -type f | head -150
             exit 1
           fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
 
           test -f "$PROJECT_DIR/app/build.gradle.kts"
           test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
