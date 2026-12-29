@@ -93,18 +93,26 @@ jobs:
           if not match:
               raise SystemExit("Không tìm thấy khối android { trong app/build.gradle.kts")
 
-          block = """
+          blocks = []
+          if "targetCompatibility = JavaVersion.VERSION_17" not in source:
+              blocks.append("""
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-          """
-          if "sourceCompatibility = JavaVersion.VERSION_17" not in source:
+          """)
+          if not re.search(r'(?s)kotlinOptions\\s*\\{[^}]*jvmTarget\\s*=\\s*["\\']17["\\']', source):
+              blocks.append("""
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """)
+          if blocks:
               insert_at = match.end()
-              source = source[:insert_at] + "\n" + block + source[insert_at:]
+              source = source[:insert_at] + "\\n" + "\\n".join(blocks) + source[insert_at:]
               path.write_text(source)
 
-          print("Đã cấu hình Java source/target = 17")
+          print("Đã ép Java và Kotlin cùng dùng JVM 17")
           PY
           sed -n '1,180p' "$PROJECT_DIR/app/build.gradle.kts"
 
