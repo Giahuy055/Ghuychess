@@ -1,0 +1,58 @@
+name: Export GHuyChess Android Source ZIP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/export-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-source:
+    name: Package Android source
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download GHuyChess v1.5 source
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user gdown
+          "$HOME/.local/bin/gdown" "1PQn2-ef6Wk4JpKCirH-UZLqMm_rIC-ub" -O source.zip
+          test -s source.zip
+          mkdir source
+          unzip -q source.zip -d source
+
+      - name: Locate and package Android project
+        run: |
+          set -euo pipefail
+          SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "::error::Không tìm thấy settings.gradle.kts trong source ZIP"
+            find source -maxdepth 5 -type f | head -150
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          mkdir -p dist
+          zip -qr dist/GHuyChess-Android-Source.zip "$PROJECT_DIR" \
+            -x "*/.gradle/*" "*/build/*" "*/.git/*"
+          echo "=== ZIP ==="
+          ls -lh dist/GHuyChess-Android-Source.zip
+          echo "=== Source files ==="
+          find "$PROJECT_DIR/app/src/main" -maxdepth 5 -type f | head -100
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: GHuyChess-Android-Source
+          path: dist/GHuyChess-Android-Source.zip
+          if-no-files-found: error
+          retention-days: 30
