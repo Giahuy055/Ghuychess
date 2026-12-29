@@ -111,7 +111,7 @@ jobs:
           """
           if 'jvmTarget = "17"' not in source and "jvmTarget = '17'" not in source:
               insert_at = position + len(marker)
-              source = source[:insert_at] + "\\n" + kotlin_block + source[insert_at:]
+              source = source[:insert_at] + "\n" + kotlin_block + source[insert_at:]
               path.write_text(source)
 
           print("Đã ép Java và Kotlin cùng dùng JVM 17")
