@@ -86,9 +86,9 @@ jobs:
           from pathlib import Path
           import re
 
-          path = Path("$PROJECT_DIR/app/build.gradle.kts")
+          path = Path(os.environ["PROJECT_DIR"]) / "app/build.gradle.kts"
           source = path.read_text()
-          match = re.search(r"(?m)^android\\s*\\{", source)
+          match = re.search(r"(?m)^android\s*\{", source)
           if not match:
               raise SystemExit("Không tìm thấy khối android { trong app/build.gradle.kts")
 
