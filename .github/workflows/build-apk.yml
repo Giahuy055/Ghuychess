@@ -79,6 +79,36 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Align Java and Kotlin JVM targets
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("$PROJECT_DIR/app/build.gradle.kts")
+          source = path.read_text()
+          match = re.search(r"(?m)^android\\s*\\{", source)
+          if not match:
+              raise SystemExit("Không tìm thấy khối android { trong app/build.gradle.kts")
+
+          # Java mặc định của Android Gradle Plugin là 1.8 nếu không khai báo.
+          # Kotlin hiện đã biên dịch ở JVM 17, vì vậy đặt Java về cùng JVM 17.
+          block = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """
+          if "sourceCompatibility = JavaVersion.VERSION_17" not in source:
+              insert_at = match.end()
+              source = source[:insert_at] + "\\n" + block + source[insert_at:]
+              path.write_text(source)
+
+          print("Đã cấu hình Java source/target = 17")
+          PY
+          sed -n '1,180p' "$PROJECT_DIR/app/build.gradle.kts"
+
       - name: Build debug APK
         run: |
           set -euo pipefail
