@@ -101,20 +101,10 @@ jobs:
               }
           """
               insert_at = position + len(marker)
-              source = source[:insert_at] + "\n" + block + source[insert_at:]
+              source = source[:insert_at] + chr(10) + block + source[insert_at:]
               path.write_text(source)
 
-          kotlin_block = """
-              kotlinOptions {
-                  jvmTarget = "17"
-              }
-          """
-          if 'jvmTarget = "17"' not in source and "jvmTarget = '17'" not in source:
-              insert_at = position + len(marker)
-              source = source[:insert_at] + "\n" + kotlin_block + source[insert_at:]
-              path.write_text(source)
-
-          print("Đã ép Java và Kotlin cùng dùng JVM 17")
+          print("Đã cấu hình Java source/target = 17")
           PY
           sed -n '1,180p' "$PROJECT_DIR/app/build.gradle.kts"
 
