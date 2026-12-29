@@ -11,4 +11,11 @@ html=engine/"analysis.html"
 s=html.read_text()
 s=s.replace(r"\\\\n",r"\n").replace(r"\\\\s+",r"\s+")
 html.write_text(s)
-print("WASM-only payload ready")
+# Fix newline escapes in the generated Gradle Kotlin DSL and README.
+gradle=root/"app/build.gradle.kts"
+s=gradle.read_text().replace(r"\n", "\n")
+gradle.write_text(s)
+readme=root/"README.md"
+s=readme.read_text().replace(r"\n", "\n")
+readme.write_text(s)
+print("WASM-only payload and Gradle files ready")
