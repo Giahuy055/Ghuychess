@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/build-apk.yml"
       - "scripts/apply_sakura.py"
+      - "scripts/finalize_wasm.py"
 
 permissions:
   contents: write
@@ -45,17 +46,11 @@ jobs:
           SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
           test -n "$SETTINGS_FILE"
           PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          python3 scripts/finalize_wasm.py "$PROJECT_DIR"
           test -s "$PROJECT_DIR/app/src/main/assets/engine/stockfish.wasm"
           test -s "$PROJECT_DIR/app/src/main/assets/engine/stockfish.wasm.js"
+          test ! -e "$PROJECT_DIR/app/src/main/assets/engine/stockfish.js"
           test -s "$PROJECT_DIR/app/src/main/res/raw/sakura_chill.wav"
-          python3 - "$PROJECT_DIR/app/src/main/assets/engine/analysis.html" <<'PY'
-          from pathlib import Path
-          import sys
-          p=Path(sys.argv[1])
-          s=p.read_text()
-          s=s.replace(r"\\n", r"\n").replace(r"\\s+", r"\s+")
-          p.write_text(s)
-          PY
           rm -rf android
           mkdir -p android
           cp -a "$PROJECT_DIR"/. android/
