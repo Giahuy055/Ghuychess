@@ -1,27 +1,30 @@
-name: Build GHuyChess APK
+name: Build GHuyChess Sakura WASM APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "scripts/apply_sakura.py"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: ghuychess-apk-${{ github.ref }}
+  group: ghuychess-sakura-build
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build Sakura Android APK and source ZIP
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -30,34 +33,40 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Download GHuyChess v1.5 source
+      - name: Download and patch Android source
         run: |
           set -euo pipefail
           python3 -m pip install --user gdown
           "$HOME/.local/bin/gdown" "1PQn2-ef6Wk4JpKCirH-UZLqMm_rIC-ub" -O source.zip
           test -s source.zip
+          mkdir source
           unzip -q source.zip -d source
+          python3 scripts/apply_sakura.py source
+          SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          test -n "$SETTINGS_FILE"
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          test -s "$PROJECT_DIR/app/src/main/assets/engine/stockfish.wasm"
+          test -s "$PROJECT_DIR/app/src/main/assets/engine/stockfish.wasm.js"
+          test -s "$PROJECT_DIR/app/src/main/res/raw/sakura_chill.wav"
+          rm -rf android
+          mkdir -p android
+          cp -a "$PROJECT_DIR"/. android/
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/android" >> "$GITHUB_ENV"
+          echo "=== WASM engine ==="
+          ls -lh android/app/src/main/assets/engine/
 
-      - name: Locate and validate Android project
+      - name: Commit generated Android source to repository
         run: |
           set -euo pipefail
-          SETTINGS_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "::error::Không tìm thấy settings.gradle.kts trong source ZIP"
-            find source -maxdepth 5 -type f | head -150
-            exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/
+          if git diff --cached --quiet; then
+            echo "Android source already up to date."
+          else
+            git commit -m "Add GHuyChess Sakura Liquid Glass with Stockfish WASM"
+            git push origin HEAD:main
           fi
-          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
-
-          test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          test -s "$PROJECT_DIR/app/src/main/assets/stockfish-arm64"
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "=== Project ==="
-          echo "$PROJECT_DIR"
-          echo "=== Stockfish offline asset ==="
-          ls -lh "$PROJECT_DIR/app/src/main/assets/stockfish-arm64"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
@@ -67,10 +76,10 @@ jobs:
       - name: Set up Android SDK 35
         run: |
           set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="\${ANDROID_HOME:-\${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
           if [ -z "$SDKMANAGER" ]; then
             echo "::error::Không tìm thấy sdkmanager trong Android SDK"
@@ -79,59 +88,37 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Align Java and Kotlin JVM targets
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-
-          path = Path(os.environ["PROJECT_DIR"]) / "app/build.gradle.kts"
-          source = path.read_text()
-          marker = "android {"
-          position = source.find(marker)
-          if position < 0:
-              raise SystemExit("Không tìm thấy khối android { trong app/build.gradle.kts")
-
-          if "targetCompatibility = JavaVersion.VERSION_17" not in source:
-              block = """
-              compileOptions {
-                  sourceCompatibility = JavaVersion.VERSION_17
-                  targetCompatibility = JavaVersion.VERSION_17
-              }
-          """
-              insert_at = position + len(marker)
-              source = source[:insert_at] + chr(10) + block + source[insert_at:]
-              path.write_text(source)
-
-          print("Đã cấu hình Java source/target = 17")
-          PY
-          sed -n '1,180p' "$PROJECT_DIR/app/build.gradle.kts"
-
       - name: Build debug APK
         run: |
           set -euo pipefail
           gradle --no-daemon --stacktrace -p "$PROJECT_DIR" clean assembleDebug
 
-      - name: Verify and collect APK
+      - name: Package source ZIP and verify APK
         run: |
           set -euo pipefail
           APK="$(find "$PROJECT_DIR/app/build/outputs/apk/debug" -maxdepth 1 -type f -name '*.apk' | head -n 1)"
-          if [ -z "$APK" ]; then
-            echo "::error::Build không tạo ra APK"
-            exit 1
-          fi
+          test -n "$APK"
           mkdir -p dist
-          cp "$APK" dist/GHuyChess-v1.5-debug.apk
-          echo "=== APK size ==="
-          du -h dist/GHuyChess-v1.5-debug.apk
-          echo "=== APK details ==="
-          file dist/GHuyChess-v1.5-debug.apk
+          cp "$APK" dist/GHuyChess-Sakura-WASM-debug.apk
+          zip -qr dist/GHuyChess-Sakura-WASM-Source.zip android \
+            -x "*/.gradle/*" "*/build/*" "*/.git/*"
+          echo "=== APK ==="
+          ls -lh dist/GHuyChess-Sakura-WASM-debug.apk
+          echo "=== Source ZIP ==="
+          ls -lh dist/GHuyChess-Sakura-WASM-Source.zip
 
-      - name: Upload GHuyChess APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GHuyChess-APK
-          path: dist/GHuyChess-v1.5-debug.apk
+          name: GHuyChess-Sakura-WASM-APK
+          path: dist/GHuyChess-Sakura-WASM-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: GHuyChess-Sakura-WASM-Source
+          path: dist/GHuyChess-Sakura-WASM-Source.zip
+          if-no-files-found: error
+          retention-days: 30
